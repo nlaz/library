@@ -8,6 +8,7 @@ license = "Apache-2.0"
 [dependencies]
 fold = { workspace = true }
 anny = { workspace = true }
+encoders = { workspace = true }
 ese = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

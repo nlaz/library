@@ -83,12 +83,12 @@ enum Cli {
         #[arg(long)]
         hot: bool,
     },
-    /// Re-embed every ingested doc's text chunks from the cached OCR —
-    /// the migration owed whenever the ese encoder changes (its vectors are
-    /// baked at build time, so stored embeddings are snapshots of the
-    /// encoder that wrote them). Text path only: figures, CLIP vectors, and
-    /// markdown editions are untouched. Stop the app/server first — the
-    /// store is single-process.
+    /// Re-chunk and re-embed every ingested doc's text from the cached OCR.
+    /// A text-model change no longer needs this: the app and server
+    /// re-embed stored chunks on launch (`library_core::embed`). This is
+    /// the slower rebuild for when chunking itself changed. Text path only:
+    /// figures, CLIP vectors, and markdown editions are untouched. Stop the
+    /// app/server first — the store is single-process.
     Reembed {
         #[arg(long, default_value = "data")]
         data: PathBuf,
@@ -889,7 +889,7 @@ fn reocr(doc: &str, data: &Path, width: u32) -> Result<()> {
     Ok(())
 }
 
-/// Re-embed every doc's text chunks through the current ese build — the
+/// Re-chunk and re-embed every doc's text through the current build — the
 /// same faithful path as `reindex` (prepare from cached OCR, commit),
 /// minus the figure and markdown work an embedding migration doesn't
 /// need. One store session for the whole pass; per-doc failures are
@@ -1075,8 +1075,9 @@ fn search(query: &str, data: &Path, k: usize, lex_only: bool) -> Result<()> {
     let qemb = if lex_only {
         None
     } else {
-        // ese embeds at call time — no model load, cold start included
-        Some(ese::encode_single(query))
+        // the static model embeds at call time — no model load, cold start
+        // included
+        Some(library_core::embed::embed(query))
     };
 
     let t = Instant::now();

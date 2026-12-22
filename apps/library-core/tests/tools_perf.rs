@@ -4,8 +4,8 @@
 //! search was invisible: only `answer()` recorded, so "why did the librarian
 //! say that?" bottomed out at a hit count with no provenance behind it.
 //!
-//! Hermetic: a temp-dir store plus a temp `data/` with page text. `ese` is
-//! compiled into the crate, so `search_tool`'s embed call touches no network
+//! Hermetic: a temp-dir store plus a temp `data/` with page text. The text model
+//! is compiled into the crate, so `search_tool`'s embed call touches no network
 //! and no real library.
 
 use library_core::meta::Ctx;

@@ -143,12 +143,13 @@ fn normalize(v: &mut Emb) -> f32 {
     n
 }
 
-/// The query's wordpiece tokens as (unit direction, weight). The baked
-/// table pre-scales each row by its SIF rarity weight, so the row's norm
-/// *is* the token's importance and its direction carries the meaning.
+/// The query's words as (unit direction, weight). A word vector from
+/// [`crate::embed::for_each_word_vector`] is left un-normalized, so its
+/// norm is the word's learned importance (frequent, uninformative words get
+/// small rows) and its direction carries the meaning.
 fn query_token_dirs(query: &str) -> Vec<(Emb, f32)> {
     let mut out: Vec<(Emb, f32)> = Vec::new();
-    ese::for_each_token_vector(query, |v| {
+    crate::embed::for_each_word_vector(query, |v| {
         if out.len() >= RERANK_MAX_QUERY_TOKENS {
             return;
         }
@@ -225,7 +226,7 @@ pub(crate) fn maxsim_rerank(
                     // materialized.
                     let mut m = vec![f32::NEG_INFINITY; qtok.len()];
                     let mut usable = false;
-                    ese::for_each_token_vector(&w.t, |v| {
+                    crate::embed::for_each_word_vector(&w.t, |v| {
                         let mut dir = *v;
                         if normalize(&mut dir) > 0.0 {
                             usable = true;

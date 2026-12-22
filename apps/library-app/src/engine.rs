@@ -17,7 +17,8 @@ use crate::settings::Settings;
 pub struct Engine {
     pub(crate) lib: RwLock<Library>,
     pub(crate) images: RwLock<Images>,
-    /// CLIP text encoder for figure search; text queries embed with ese.
+    /// CLIP text encoder for figure search; text queries embed with the
+    /// compiled static model (`library_core::embed`).
     /// Loads in the background *after* `app:ready` — empty means still
     /// warming, and hybrid answers degrade to text-only until it lands.
     pub(crate) clip_text: OnceLock<TextEmbedding>,
@@ -61,13 +62,15 @@ pub(crate) fn dev_root() -> PathBuf {
 /// including the labels for steps not yet reached.
 #[derive(Clone, serde::Serialize)]
 pub(crate) struct Status {
-    /// Machine-readable step, in order: `stores` | `layout` | `clip`, then
-    /// `ready` when the sequence is done.
+    /// Machine-readable step, in order: `stores` | `reembed` (only on a
+    /// launch that follows a text-model change) | `layout` | `clip` |
+    /// `vision`, then `ready` when the sequence is done.
     pub(crate) step: &'static str,
     /// One clause, already user-facing. Only rendered for a step the
     /// frontend doesn't recognise; otherwise it is a log aid.
     pub(crate) detail: String,
-    /// Bytes, while a model is downloading; zero on an indeterminate step.
+    /// Bytes while a model is downloading, chunks while `reembed` runs;
+    /// zero on an indeterminate step.
     pub(crate) done: u64,
     pub(crate) total: u64,
 }
@@ -149,13 +152,42 @@ pub(crate) fn init_engine(app: AppHandle) {
     };
     println!("stores open in {:?}", t.elapsed());
 
+    // A new text model makes every stored vector a stranger to this build's
+    // queries, so re-embed before anything searches. Resumable and a no-op
+    // once stamped; a failure here is only the stamp write (the vectors are
+    // already committed), so log it and let the next launch re-check.
+    let t = Instant::now();
+    match library_core::embed::reembed_if_stale(
+        &mut lib,
+        &app.state::<AppState>().ctx,
+        |done, total| {
+            status(
+                &app,
+                Status {
+                    step: "reembed",
+                    detail: "Updating the library for a new text model".into(),
+                    done: done as u64,
+                    total: total as u64,
+                },
+            );
+        },
+    ) {
+        Ok(0) => {}
+        Ok(n) => println!(
+            "re-embedded {n} chunks with {} in {:?}",
+            library_core::embed::model_stamp(),
+            t.elapsed()
+        ),
+        Err(e) => eprintln!("re-embed finished but could not record the model: {e}"),
+    }
+
     // one-time: noted annotations become notebox cards; log-and-continue —
     // a failed migration must not brick startup (no marker means the next
     // launch retries)
     match library_core::annots::migrate_annots_to_cards(
         &mut lib,
         &app.state::<AppState>().ctx,
-        &|s| ese::encode_single(s),
+        &library_core::embed::embed,
     ) {
         Ok(0) => {}
         Ok(n) => println!("migrated {n} margin notes into cards"),
@@ -174,7 +206,7 @@ pub(crate) fn init_engine(app: AppHandle) {
     let _ = app.emit("app:ready", ());
 
     // Everything past this point is models, and readiness does not wait for
-    // any of it: text queries embed with ese (no model object), so search
+    // any of it: text queries embed with the compiled model (no model object), so search
     // works the moment the stores open. That is why `app:ready` fires above —
     // the launch screen stays up for the downloads, but it can offer a way in.
     //

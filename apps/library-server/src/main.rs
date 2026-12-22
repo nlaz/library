@@ -80,10 +80,10 @@ struct AtlasParams {
     refresh: Option<String>,
 }
 
-/// Text-chunk embeddings come from ese's static model — free functions,
-/// no loaded object (unlike CLIP).
+/// Text-chunk embeddings come from the compiled static model — free
+/// functions, no loaded object (unlike CLIP).
 fn embed(s: &str) -> library_core::Emb {
-    ese::encode_single(s)
+    library_core::embed::embed(s)
 }
 
 /// Uniform error mapping for the marginalia write routes: core returns
@@ -109,7 +109,8 @@ struct App {
     lib: RwLock<Library>,
     images: RwLock<Images>,
     /// CLIP text encoder: embeds queries into the shared text/image space
-    /// for figure search. Text-chunk queries use ese (no model object).
+    /// for figure search. Text-chunk queries use the compiled static model
+    /// (no model object).
     clip: TextEmbedding,
     /// The cache dir plus the metadata db. Reads here run concurrently with
     /// the desktop app's writes — that is what WAL buys us.
@@ -175,6 +176,21 @@ async fn main() -> Result<()> {
         t.elapsed()
     );
 
+    // vectors from another text model are noise to this build's queries:
+    // re-embed before serving (resumable, a no-op once stamped)
+    let t = Instant::now();
+    let mut last = 0;
+    match library_core::embed::reembed_if_stale(&mut lib, &ctx, |done, total| {
+        if done == total || done >= last + total / 10 {
+            last = done;
+            println!("re-embedding for a new text model: {done}/{total} chunks");
+        }
+    }) {
+        Ok(0) => {}
+        Ok(n) => println!("re-embedded {n} chunks in {:?}", t.elapsed()),
+        Err(e) => eprintln!("re-embed finished but could not record the model: {e}"),
+    }
+
     // one-time: noted annotations become notebox cards; a failure must
     // not brick startup (the marker is only written on success, so the
     // next launch retries)
@@ -194,7 +210,7 @@ async fn main() -> Result<()> {
         InitOptions::new(EmbeddingModel::ClipVitB32).with_cache_dir(args.data.join("models")),
     )?;
     println!(
-        "embedding model ready (clip-text; ese needs no load): {:?}",
+        "embedding model ready (clip-text; the text model needs no load): {:?}",
         t.elapsed()
     );
 

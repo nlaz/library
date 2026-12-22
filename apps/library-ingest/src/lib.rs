@@ -44,7 +44,7 @@ use serde::{Deserialize, Serialize};
 
 const CHUNK_WORDS: usize = 200;
 const CHUNK_STRIDE: usize = 160; // 40 words of overlap between neighbors
-// >= 16 lets ese's rayon path fan a batch across cores
+// big enough that encoders' rayon path fans a batch across cores
 const EMBED_BATCH: usize = 128;
 
 /// Minimum figure height, as a fraction of the page (~4x a text line).
@@ -362,8 +362,8 @@ pub fn prepare_text_cached(
         }
     }
 
-    // 4. embed (ese: compile-time static embeddings, no model to load),
-    // batched so progress stays visible
+    // 4. embed (compile-time static embeddings, no model to load), batched
+    // so progress stays visible
     let mut embs: Vec<Emb> = Vec::with_capacity(chunks.len());
     for batch in chunks.chunks(EMBED_BATCH) {
         let texts: Vec<String> = batch
@@ -376,7 +376,7 @@ pub fn prepare_text_cached(
                     .join(" ")
             })
             .collect();
-        embs.extend(ese::encode(&texts));
+        embs.extend(library_core::embed::embed_batch(&texts));
         progress(Progress::Embed {
             done: embs.len(),
             total: chunks.len(),

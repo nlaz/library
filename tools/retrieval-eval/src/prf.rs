@@ -22,7 +22,11 @@ pub fn run(pairs: &Pairs, ks: &[usize]) -> Vec<(String, EvalResult)> {
     let _ = std::fs::remove_dir_all(&dir);
     eprintln!("building library ({} docs) ...", pairs.answers.len());
     let lib = build_library(&dir, &pairs.answers);
-    let qembs: Vec<Emb> = pairs.questions.iter().map(ese::encode_single).collect();
+    let qembs: Vec<Emb> = pairs
+        .questions
+        .iter()
+        .map(|q| library_core::embed::embed(q))
+        .collect();
 
     // corpus term statistics for scoring candidate expansion terms
     let n_docs = pairs.answers.len() as f32;

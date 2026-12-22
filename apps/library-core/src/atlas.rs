@@ -50,9 +50,11 @@ const PCA_ITERS: usize = 30;
 // wire types (serialized to the sidecar and served verbatim to the frontend)
 // ---------------------------------------------------------------------------
 
-/// Cheap staleness stamp: doc set + per-doc chunk counts. Blind to content
-/// changes that keep counts identical (an OCR redo) — `?refresh=1` on the
-/// endpoint is the escape hatch.
+/// Cheap staleness stamp: doc set + per-doc chunk counts, plus the text
+/// model, since re-embedding the store under a new model changes every
+/// vector the atlas was built from without changing a single count. Blind
+/// to content changes that keep counts identical (an OCR redo) —
+/// `?refresh=1` on the endpoint is the escape hatch.
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Debug)]
 pub struct Fingerprint {
     pub version: u32,
@@ -171,7 +173,7 @@ pub fn fingerprint(lib: &Library, data: &Path) -> Fingerprint {
         version: ATLAS_VERSION,
         docs: counts.len() as u32,
         chunks: counts.iter().map(|(_, n)| n).sum(),
-        hash: fxhash::hash64(&counts),
+        hash: fxhash::hash64(&(crate::embed::model_stamp(), &counts)),
     }
 }
 

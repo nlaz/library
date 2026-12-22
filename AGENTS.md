@@ -9,9 +9,6 @@ safely and idiomatically.
 Reusable, cross-platform crates (the "Bog" stack):
 
 - `anny` — HNSW approximate-nearest-neighbor index. Leaf crate.
-- `ese` — static text embeddings compiled into the crate. Leaf crate.
-  `build.rs` downloads model weights from HuggingFace on first build and
-  caches them in `target/ese-cache/` (network once; wiped by `cargo clean`).
 - `fold` — incremental dataflow over a fjall LSM store: streams of deltas
   pushed through typed pipeline operators into sinks (tables, BM25, HNSW).
   Depends on `anny`.
@@ -31,15 +28,22 @@ The Library app (macOS-only, in `apps/`):
 - `apps/librarian` — Swift sidecar wrapping Apple Foundation Models
   (SwiftPM, not Cargo).
 
-Dependency layering: `anny`/`ese` → `fold` → `library-core` →
+Text embeddings come from Flower Computer's
+[`encoders`](https://github.com/flowercomputers/encoders) crate (crates.io,
+not vendored), pinned in the workspace manifest to
+`bekko-static-v1-slim-100k`, `mrl-512`, `int8`. Its build script downloads
+the model from HuggingFace on first build and caches it in
+`target/ese-cache/` (network once; wiped by `cargo clean`). Every crate
+embeds through `library_core::embed`, never `encoders` directly.
+
+Dependency layering: `anny` → `fold` → `library-core` (+ `encoders`) →
 `{library-ingest, library-server, library-app}`. Keep it acyclic.
 
 ## Build & test
 
 ```sh
-cargo test -p fold -p anny -p ese -p library-core   # cross-platform core
+cargo test -p fold -p anny -p library-core          # cross-platform core
 cargo test --workspace                              # everything (macOS only)
-cargo test -p ese --features tests                  # ese golden-vector tests
 npm --prefix apps/web run typecheck                 # web: tsc --noEmit
 npm --prefix apps/web test                          # web: vitest
 npm --prefix apps/web run build                     # web: tsc + vite build
@@ -48,7 +52,7 @@ npm --prefix apps/web run build                     # web: tsc + vite build
 - **Never build `--release` just to verify a change** — the workspace uses
   fat LTO and single codegen unit; release builds take minutes. Debug is
   fast enough: the hot-path crates are compiled at `opt-level = 2` in dev.
-- First build downloads the ese model into `target/ese-cache/` (needs
+- First build downloads the encoders model into `target/ese-cache/` (needs
   network once).
 - Run binaries from the repo root — `data/` and `tools/clean-pages/`
   resolve relative to CWD.
@@ -137,7 +141,7 @@ touching anything nearby:
 
 `subsystem: imperative summary` — lowercase after the colon, no period.
 
-Known prefixes: `fold:`, `anny:`, `ese:`, `library-core:`,
+Known prefixes: `fold:`, `anny:`, `library-core:`,
 `library-ingest:`, `library-server:`, `library-app:`, `librarian:`,
 `web:`, `search:` (cross-crate search behavior), `perf:`, `workspace:`
 (cross-cutting: CI, lints, deps, docs).
@@ -154,7 +158,7 @@ changes go in their own commit so review diffs stay readable.
   warnings`. Fix warnings, don't `#[allow]` them away without a reason.
 - `clippy::unwrap_used` is warn workspace-wide (tests are exempt via
   `clippy.toml`):
-  - Library crates (`fold`, `anny`, `ese`, `library-core`): no bare
+  - Library crates (`fold`, `anny`, `library-core`): no bare
     `unwrap()` outside tests. Use `expect("context: what invariant
     failed")` for true invariants (poisoned locks, postcard round-trips of
     our own types); propagate errors where the signature allows.
@@ -173,11 +177,19 @@ changes go in their own commit so review diffs stay readable.
 - Playwright cannot drive the Tauri WKWebView — use the `library-server`
   web UI for interaction coverage; treat `cargo tauri dev` as a boot
   check.
-- `ese` is built with different feature sets standalone vs. via the
-  workspace dep (`dim-512, quant-8, rayon`) — both share the same model
-  cache.
-- For representative `ese` bench numbers, use
-  `RUSTFLAGS="-Ctarget-cpu=native" cargo bench -p ese`.
+- **Changing the text model re-embeds every user's library.** The model,
+  width and precision features of `encoders` decide what every stored
+  vector means. `library_core::embed::model_stamp` names them, meta.db
+  records the stamp a store was built with (`embed.model`), and the app and
+  server re-embed all chunks on launch when the two differ — a one-time
+  pass with a launch-screen progress row. Change those features on purpose,
+  and only in the workspace manifest: `encoders` refuses to build with two
+  model features, so any crate that names its own fails the workspace
+  build. Use `encoders = { workspace = true }`.
+- The reranker's MaxSim reads importance from the *norm* of each word's
+  un-normalized vector (`embed::for_each_word_vector`). That holds for
+  trained static models such as bekko; check it (the `embed` tests pin it)
+  before switching to a model whose rows are all unit length.
 - The bundle identifier is **`dev.thelibrary`**, which also fixes the
   app-support dir (`~/Library/Application Support/dev.thelibrary/`). Releases
   up to 0.1.1 used `computer.flower.library` and installed a launchd agent

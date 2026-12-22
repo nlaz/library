@@ -11,7 +11,7 @@ use tauri::State;
 use crate::engine::{AppState, engine};
 
 fn embed(s: &str) -> library_core::Emb {
-    ese::encode_single(s)
+    library_core::embed::embed(s)
 }
 
 #[tauri::command]

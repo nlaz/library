@@ -308,8 +308,9 @@ export type MemoryBreakdown = {
  * and are zero except while a model is actually downloading. */
 export type StartupStatus = {
   /** Matches the sequence in launch-model.ts; `ready` ends it. */
-  step: "stores" | "layout" | "clip" | "vision" | "ready";
+  step: "stores" | "reembed" | "layout" | "clip" | "vision" | "ready";
   detail: string;
+  /** Bytes while a model downloads; chunks while `reembed` runs. */
   done: number;
   total: number;
 };

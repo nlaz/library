@@ -29,8 +29,12 @@ export type LaunchView = {
  * build doesn't know about, so an older frontend against a newer engine
  * degrades to "show what it said" instead of showing nothing.
  */
-const STEPS: { step: string; label: string }[] = [
+const STEPS: { step: string; label: string; occasional?: true }[] = [
   { step: "stores", label: "Opening the library" },
+  // only on the first launch after a text-model change: listed while it
+  // runs, left out otherwise, so an ordinary launch never shows a step that
+  // has nothing to do
+  { step: "reembed", label: "Updating the library for a new text model", occasional: true },
   { step: "layout", label: "Fetching the page-layout model" },
   { step: "clip", label: "Fetching the figure-search model" },
   { step: "vision", label: "Fetching the figure-indexing model" },
@@ -41,8 +45,14 @@ const MB = (b: number) => Math.round(b / (1024 * 1024));
 export function launchView(s: StartupStatus): LaunchView {
   if (s.step === "ready") return { show: false, rows: [] };
 
-  let at = STEPS.findIndex((r) => r.step === s.step);
-  const rows = STEPS.map((r) => ({ ...r, state: "pending" as RowState, note: "" }));
+  const steps = STEPS.filter((r) => !r.occasional || r.step === s.step);
+  let at = steps.findIndex((r) => r.step === s.step);
+  const rows: LaunchRow[] = steps.map(({ step, label }) => ({
+    step,
+    label,
+    state: "pending" as RowState,
+    note: "",
+  }));
   if (at < 0) {
     // unknown step: append it rather than dropping the status on the floor
     at = rows.length;
@@ -55,7 +65,12 @@ export function launchView(s: StartupStatus): LaunchView {
   // Only the step in flight gets a count, and only when it has a real
   // denominator — a "0/0 MB" on a step that isn't downloading reads as a
   // stall rather than as work.
-  if (s.total > 0) rows[at].note = `${MB(s.done)}/${MB(s.total)} MB`;
+  if (s.total > 0) {
+    rows[at].note =
+      s.step === "reembed"
+        ? `${s.done.toLocaleString("en-US")}/${s.total.toLocaleString("en-US")} passages`
+        : `${MB(s.done)}/${MB(s.total)} MB`;
+  }
 
   return { show: true, rows };
 }

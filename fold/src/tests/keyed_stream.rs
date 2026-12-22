@@ -74,3 +74,42 @@ fn keyed_stream_upserts_and_removes_by_key() {
     assert!(!st.contains(&5));
     st.rtx(|(_, bag)| assert!(!bag.contains(&"z".to_string())));
 }
+
+#[test]
+fn keyed_stream_lists_committed_keys() {
+    let mut st = KeyedStream::new(
+        fresh_db("keyed_stream_keys.db"),
+        Unkey::new(terminal::Bag::new("bag")),
+    );
+    assert!(st.keys().is_empty());
+
+    st.wtx(|tx| {
+        for k in [1u32, 2, 300] {
+            tx.upsert(&k, &format!("v{k}"));
+        }
+    });
+    st.wtx(|tx| {
+        tx.remove(&2);
+    });
+    // a rolled-back key never shows up
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        st.wtx(|tx| {
+            tx.upsert(&7, &"gone".to_string());
+            panic!("abort");
+        });
+    }));
+
+    let mut keys = st.keys();
+    keys.sort_unstable();
+    assert_eq!(keys, vec![1, 300]);
+
+    // survives a reopen: the table, not a cache, is what is listed
+    drop(st);
+    let st: KeyedStream<u32, String, _> = KeyedStream::new(
+        std::env::temp_dir().join("keyed_stream_keys.db"),
+        Unkey::new(terminal::Bag::new("bag")),
+    );
+    let mut keys = st.keys();
+    keys.sort_unstable();
+    assert_eq!(keys, vec![1, 300]);
+}

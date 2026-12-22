@@ -143,6 +143,28 @@ where
         })
     }
 
+    /// Every committed key, in the table's byte order (postcard encoding,
+    /// so not necessarily the keys' own ordering).
+    ///
+    /// For whole-table maintenance — rewriting every record after a format
+    /// or model change — not for queries: it reads the full table, and
+    /// keys committed after the read snapshot are not seen.
+    pub fn keys(&self) -> Vec<K>
+    where
+        K: DeserializeOwned,
+    {
+        use fjall::Readable;
+        self.inner
+            .store()
+            .read_tx()
+            .iter(&self.table)
+            .map(|kv| {
+                let key = kv.key().expect("keyed-root table scan failed");
+                postcard::from_bytes(&key).expect("corrupt keyed-root key: postcard decode failed")
+            })
+            .collect()
+    }
+
     /// Persist derived sink state and fsync to disk; see
     /// [`Stream::checkpoint`].
     pub fn checkpoint(&mut self) {

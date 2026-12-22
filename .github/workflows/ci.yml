@@ -27,8 +27,8 @@ jobs:
           restore-keys: ese-model-
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --locked -p fold -p anny -p library-core --all-targets -- -D warnings
-      - run: cargo test --locked -p fold -p anny -p library-core
+      - run: cargo clippy --locked -p fold -p anny -p library-core -p library-bog --all-targets -- -D warnings
+      - run: cargo test --locked -p fold -p anny -p library-core -p library-bog
       - run: cargo check --locked -p starter -p timeseries -p chat -p search
 
   # App crates need macOS: Vision/PDFKit (objc2) in library-ingest, tauri in

@@ -24,6 +24,10 @@ The Library app (macOS-only, in `apps/`):
 - `library-server` — WebTransport (QUIC) + HTTP search server.
 - `library-app` — Tauri desktop app; owns stores, models, and the ingest
   worker in one process. Serves `apps/web/dist`.
+- `library-bog` — prototype shared shelf: a bogkit server deployed with
+  Flower Computer's `flop` (root `Dockerfile`, `.dockerignore`), and the
+  `library-share` CLI that uploads documents' passages and their
+  already-computed vectors from the local library. Cross-platform.
 - `apps/web` — TypeScript/Vite frontend (not a Cargo crate).
 - `apps/librarian` — Swift sidecar wrapping Apple Foundation Models
   (SwiftPM, not Cargo).
@@ -37,12 +41,14 @@ the model from HuggingFace on first build and caches it in
 embeds through `library_core::embed`, never `encoders` directly.
 
 Dependency layering: `anny` → `fold` → `library-core` (+ `encoders`) →
-`{library-ingest, library-server, library-app}`. Keep it acyclic.
+`{library-ingest, library-server, library-app, library-bog}`. Keep it
+acyclic.
 
 ## Build & test
 
 ```sh
 cargo test -p fold -p anny -p library-core          # cross-platform core
+cargo test -p library-bog                           # shared shelf (bogkit)
 cargo test --workspace                              # everything (macOS only)
 npm --prefix apps/web run typecheck                 # web: tsc --noEmit
 npm --prefix apps/web test                          # web: vitest
@@ -142,7 +148,8 @@ touching anything nearby:
 `subsystem: imperative summary` — lowercase after the colon, no period.
 
 Known prefixes: `fold:`, `anny:`, `library-core:`,
-`library-ingest:`, `library-server:`, `library-app:`, `librarian:`,
+`library-ingest:`, `library-server:`, `library-app:`, `library-bog:`,
+`librarian:`,
 `web:`, `search:` (cross-crate search behavior), `perf:`, `workspace:`
 (cross-cutting: CI, lints, deps, docs).
 
@@ -190,6 +197,16 @@ changes go in their own commit so review diffs stay readable.
   un-normalized vector (`embed::for_each_word_vector`). That holds for
   trained static models such as bekko; check it (the `embed` tests pin it)
   before switching to a model whose rows are all unit length.
+- **The root `.dockerignore` is an allow-list and has to stay one.** `flop
+  bog deploy` uploads what it allows, and the repository root holds
+  `data/` (a live personal library) and source PDF corpora. A new
+  workspace member must be added there (cargo loads every member's
+  manifest even for `-p library-bog`); nothing private ever should.
+- **bogkit is a research preview with no migrations.** It is pinned to a
+  commit in `apps/library-bog/Cargo.toml`. Its stored rows are positional:
+  adding, removing or retyping a field of `SharedDoc` or `Passage` breaks
+  reading a deployed bog's data. Add a new table beside the old one
+  instead. Views can change freely; bogkit rebuilds them on start.
 - The bundle identifier is **`dev.thelibrary`**, which also fixes the
   app-support dir (`~/Library/Application Support/dev.thelibrary/`). Releases
   up to 0.1.1 used `computer.flower.library` and installed a launchd agent

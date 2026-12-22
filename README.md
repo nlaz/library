@@ -4,7 +4,8 @@ The Library is an on-device search engine and chat agent for a personal
 collection of scanned PDFs — books, catalogs, papers. It reads your
 documents, indexes them for combined keyword and meaning-based search, and
 answers questions about them with a local model. Nothing leaves the
-machine: no cloud, no accounts, no API keys.
+machine: no cloud, no accounts, no API keys — unless you choose to share
+part of your library (see [Sharing a shelf](#sharing-a-shelf-prototype)).
 
 It is built on two reusable Rust crates — `fold` and `anny` — that are
 useful on their own for building fast, incremental, searchable data
@@ -494,6 +495,56 @@ warm-once sequential scan took the round trip from **~300–900 ms to
 was not too expensive, it was happening at the wrong time.
 
 [rca]: docs/rca-bm25-doclen-point-reads.md
+
+## Sharing a shelf (prototype)
+
+Sharing is opt-in, per document, and runs from the command line. A
+document you share is uploaded as its passages *and the vectors your
+machine already computed for them*: the cloud never reads a scan, runs
+OCR or embeds a passage. What it stores is a copy of part of your
+library, which stays the source of truth.
+
+The other end is a *bog*: a small server built on Flower Computer's
+[`bogkit`](https://github.com/flowercomputers/bogkit) incremental store
+and deployed with their [`flop`](https://github.com/flowercomputers/flop)
+command line to `*.bog.run` (`apps/library-bog`). It keeps the shared
+passages, indexes their text for BM25 and searches their vectors by
+cosine, fusing the two. The only text it embeds itself is each search
+query, a few words long, with the same compiled model, so queries and
+uploaded passages share one vector space. It serves a small search page
+at `/` and the JSON it is built on.
+
+```sh
+# once: sign in and deploy the bog (from the repository root)
+flop auth login
+flop bog deploy --package library-bog --access public  # anyone with the link may search
+flop bog keys create --name my-mac --json              # its .secret is your write key
+
+# from your Mac, with The Library quit (its stores are single-process)
+export LIBRARY_BOG_URL=https://library-bog-xxxx.bog.run LIBRARY_BOG_KEY=<the secret>
+cargo run -p library-bog --bin library-share -- push --shelf "Field Guides"
+cargo run -p library-bog --bin library-share -- status
+cargo run -p library-bog --bin library-share -- remove --doc tide-tables
+```
+
+- **Who can do what.** Writes always need a bog key. Reads need one too
+  on a private bog (flop's default); `--access public` opens search and
+  the page to anyone with the URL.
+- **Sync is by version.** Each document's version hashes the model and
+  every passage. `push` uploads only documents whose version differs, and
+  an upload replaces the document whole, so passages you no longer have
+  leave the bog with it. Nothing is unshared because it went missing
+  locally; `remove` is the only way out.
+- **One model on both ends.** A library not yet re-embedded with the
+  current model, or a bog built from another version, refuses to sync.
+- **Notes stay home.** Note-box cards are never shareable, by either side.
+- **Try it locally first:** `LIBRARY_BOG_DEV_WRITES=1 cargo run -p
+  library-bog` serves on `http://127.0.0.1:7877`, keeping its data in
+  `./bog-data`, and accepts writes without a key.
+
+`flop bog deploy` uploads only what `.dockerignore` allows. That is an
+allow-list on purpose: `data/` (a live library) and source PDFs sit in
+this repository's root and must never be part of an upload.
 
 ## Installing
 

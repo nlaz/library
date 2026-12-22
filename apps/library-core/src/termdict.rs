@@ -102,6 +102,21 @@ impl<R: Readable> TermDictReader<'_, R> {
         cands.into_iter().take(k).map(|(_, t)| t).collect()
     }
 
+    /// How many times `term` occurs across the library (0 if it does not).
+    /// One point read.
+    pub fn freq(&self, term: &str) -> i64 {
+        self.tx
+            .get(&self.ks, term.as_bytes())
+            .expect("term dict read failed")
+            .map_or(0, |v| {
+                i64::from_be_bytes(
+                    v.as_ref()
+                        .try_into()
+                        .expect("corrupt term frequency: not 8 bytes"),
+                )
+            })
+    }
+
     /// Whether `term` is a live vocabulary term (exact match). Used to decide
     /// if a query token needs fuzzy correction.
     pub fn contains(&self, term: &str) -> bool {
@@ -277,6 +292,20 @@ mod termdict_tests {
             );
             // the empty prefix matches the whole (capped) vocabulary
             assert_eq!(terms.complete("", 3).len(), 3);
+        });
+    }
+
+    #[test]
+    fn freq_counts_occurrences_and_bm25_counts_every_token() {
+        let lib = sample_library("freq");
+        lib.rtx(|((lex, _), (_, terms))| {
+            assert_eq!(terms.freq("escapement"), 3);
+            assert_eq!(terms.freq("chain"), 1);
+            assert_eq!(terms.freq("tourbillon"), 0);
+            // the denominator the reranker's rarity divides by: every token
+            // of every chunk, tokenized as the term dictionary tokenizes
+            assert_eq!(lex.total_len(), 7);
+            assert_eq!(lex.doc_count(), 3);
         });
     }
 

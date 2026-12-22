@@ -89,21 +89,20 @@ pub fn model_stamp() -> String {
     )
 }
 
-/// The late-interaction (MaxSim) primitive: calls `f` with one vector per
-/// word of `text`, in order.
+/// The late-interaction (MaxSim) primitive: calls `f` with each word of
+/// `text` and its vector, in order.
 ///
 /// Each vector is the word's wordpiece rows averaged but *not*
-/// normalized: its direction carries the word's meaning and its norm the
-/// word's weight. Static models are trained so that frequent, uninformative
-/// tokens end up with small rows, which is the importance the reranker
-/// weights query words by. Words with nothing in the vocabulary, and bare
-/// punctuation, produce no vector.
-pub fn for_each_word_vector(text: &str, mut f: impl FnMut(&Emb)) {
+/// normalized: its direction carries the word's meaning, and its norm is
+/// what the model learned about the word's weight (frequent, uninformative
+/// tokens end up with small rows). Words with nothing in the vocabulary,
+/// and bare punctuation, produce no vector.
+pub fn for_each_word_vector(text: &str, mut f: impl FnMut(&str, &Emb)) {
     let params = unnormalized(&model::PARAMS);
     for_each_word(text, |word| {
         let v: Emb = ese::encode_single(&params, &model::lookup_hash, word);
         if v.iter().any(|x| *x != 0.0) {
-            f(&v);
+            f(word, &v);
         }
     });
 }
@@ -266,8 +265,12 @@ mod tests {
     #[test]
     fn word_vectors_carry_weight_in_their_norm() {
         let mut vs = Vec::new();
-        for_each_word_vector("the aluminum extrusion", |v| vs.push(*v));
-        assert_eq!(vs.len(), 3);
+        let mut ws = Vec::new();
+        for_each_word_vector("the aluminum extrusion", |w, v| {
+            ws.push(w.to_string());
+            vs.push(*v);
+        });
+        assert_eq!(ws, ["the", "aluminum", "extrusion"]);
         let norm = |v: &Emb| v.iter().map(|x| x * x).sum::<f32>().sqrt();
         // un-normalized: not unit length, and never zero
         assert!(vs.iter().all(|v| norm(v) > 0.0));
@@ -276,7 +279,7 @@ mod tests {
         assert!(norm(&vs[0]) < norm(&vs[1]));
         // punctuation alone yields nothing
         let mut n = 0;
-        for_each_word_vector(" , . ? ", |_| n += 1);
+        for_each_word_vector(" , . ? ", |_, _| n += 1);
         assert_eq!(n, 0);
     }
 

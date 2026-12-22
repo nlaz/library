@@ -52,7 +52,10 @@ fn synthetic_library(name: &str) -> Library {
         chunk("watchmaking-c", 0, "gear ratio", 7),
         // typo bait: "escapement" is the only esc* term in the vocabulary
         chunk("watchmaking-a", 1, "the escapement regulates the wheel", 3),
-        chunk("cooking", 0, "stock reduction demands patience", 11),
+        // "ratio" here too: the rerank weighs query words by their rarity in
+        // the library, and a "ratio" found only in watchmaking-c would lift
+        // it past the twins before MMR has anything to do
+        chunk("cooking", 0, "stock reduction ratio demands patience", 11),
         chunk("cooking", 1, "a heavy pan holds gear for camp cooking", 12),
     ];
     lib.wtx(|tx| {

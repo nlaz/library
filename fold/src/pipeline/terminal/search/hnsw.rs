@@ -115,8 +115,11 @@ where
 ///
 /// Like the posting sinks, documents are set-semantic per key: within a
 /// transaction deltas accumulate and the net sign decides — positive
-/// (re)indexes the key under its latest embedding, non-positive deletes it —
-/// with no read of prior state. Retraction genuinely removes the node from
+/// (re)indexes the key under its latest embedding, negative deletes it —
+/// with no read of prior state. A net of zero is a replacement when the
+/// last delta was an insert: a [`KeyedStream`](crate::stream::KeyedStream)
+/// upsert retracts the old record and inserts the new one, and the key
+/// must end up under the new embedding, not keep the old. Retraction genuinely removes the node from
 /// the graph (anny repairs the neighborhood), so recall does not decay
 /// under churn the way tombstoning indexes do.
 ///
@@ -169,8 +172,9 @@ pub struct Hnsw<
     generation: u64,
     saved_generation: u64,
     state: Arc<RwLock<State<K, T, M, DIM, M0, TOP_K, EF_SEARCH, EF_BUILD, MAX_LEVEL>>>,
-    // encoded key -> (key, latest embedding, net delta this tx)
-    pending: FxHashMap<Vec<u8>, (K, [T; DIM], i64)>,
+    // encoded key -> (key, latest embedding, net delta this tx, whether the
+    // latest delta was an insert)
+    pending: FxHashMap<Vec<u8>, (K, [T; DIM], i64, bool)>,
     vec_buf: Vec<u8>,
 }
 
@@ -354,9 +358,10 @@ where
         let e = self
             .pending
             .entry(tx.buf.clone())
-            .or_insert_with(|| (data.key.clone(), data.val, 0));
+            .or_insert_with(|| (data.key.clone(), data.val, 0, false));
         e.1 = data.val;
         e.2 += delta as i64;
+        e.3 = delta > 0;
     }
 
     fn commit(&mut self, tx: &mut WriteTx<'_>) {
@@ -379,24 +384,21 @@ where
             state.rebuild(metric, seed, entries);
         }
         let mut mutated = false;
-        for (kenc, (key, vec, delta)) in self.pending.drain() {
-            match delta {
-                1.. => {
-                    self.vec_buf.clear();
-                    postcard::to_io(&vec[..], &mut self.vec_buf)
-                        .expect("postcard encode of hnsw vector failed");
+        for (kenc, (key, vec, delta, last_insert)) in self.pending.drain() {
+            // a net of zero ending in an insert is retract-then-insert:
+            // the key stays, under the vector it was last given
+            let present = delta > 0 || (delta == 0 && last_insert);
+            if present {
+                self.vec_buf.clear();
+                postcard::to_io(&vec[..], &mut self.vec_buf)
+                    .expect("postcard encode of hnsw vector failed");
 
-                    tx.insert(&ks, &kenc, &self.vec_buf);
-                    state.upsert(kenc, key, vec);
-                    mutated = true;
-                }
-                0 => {}
-                _ => {
-                    if state.remove(&kenc) {
-                        tx.remove(&ks, &kenc);
-                        mutated = true;
-                    }
-                }
+                tx.insert(&ks, &kenc, &self.vec_buf);
+                state.upsert(kenc, key, vec);
+                mutated = true;
+            } else if delta < 0 && state.remove(&kenc) {
+                tx.remove(&ks, &kenc);
+                mutated = true;
             }
         }
         if mutated {

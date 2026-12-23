@@ -25,6 +25,19 @@ const RRF_K: f64 = 60.0;
 /// models put unrelated text near zero (bekko: 0.0-0.1) and related text
 /// at 0.3 and up; without a floor every passage would be "related".
 const SEM_FLOOR: f32 = 0.15;
+/// Two cuts keep words like "the", "are" and "to" from making a hit. BM25
+/// gives them little weight but never none, so without a cut any passage
+/// with an "are" in it joined the results.
+///
+/// A lexical hit scoring under this share of the best one matched only
+/// such words, when a rarer query word matched elsewhere.
+const LEX_REL: f64 = 0.3;
+/// And it must share a little of the query's meaning. On a small shelf
+/// BM25 cannot tell "are" from "tides" (both are rare in a few dozen
+/// passages), but the vectors can: on a sample shelf, passages that shared
+/// only such words sat at -0.05 to 0.00, and passages sharing a real word
+/// at 0.1 and up.
+const LEX_GATE: f32 = 0.05;
 /// Characters of passage text a hit carries.
 const SNIPPET: usize = 400;
 
@@ -39,9 +52,21 @@ pub fn search(r: &ShelfRead<'_>, query: &str, qemb: &Emb, k: usize) -> bogkit::R
         return Ok(results);
     }
 
+    let lex_hits = r.text.search(query, FETCH)?;
+    let best = lex_hits.iter().map(|(_, s)| *s).fold(0.0, f64::max);
     let mut lexical = Vec::new();
-    for (doc, _) in r.text.search(query, FETCH)? {
-        if let Some(key) = r.space.key(doc)? {
+    for (doc, s) in lex_hits {
+        if s < LEX_REL * best {
+            continue;
+        }
+        let Some(key) = r.space.key(doc)? else {
+            continue;
+        };
+        let related = r
+            .vectors
+            .get(&key)?
+            .is_some_and(|v| cosine(qemb, &v) >= LEX_GATE);
+        if related {
             lexical.push(key);
         }
     }
@@ -202,6 +227,16 @@ mod tests {
         assert!(r.hits[0].text.contains("canton"));
         // nothing unrelated rides along on a zero-ish cosine
         assert!(r.hits.iter().all(|h| h.doc != "bread"));
+    }
+
+    #[test]
+    fn common_words_alone_do_not_make_a_hit() {
+        let db = shelf();
+        // every passage has a "the" or an "a"; only one is about billets
+        let q = "how hot should the billet be";
+        assert_eq!(top(&db, q), ["metal"]);
+        let q = "the tea and the canton trade";
+        assert_eq!(top(&db, q), ["ships"]);
     }
 
     #[test]

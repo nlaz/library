@@ -13,14 +13,17 @@ models are NOT vendored in this repository; they are downloaded by your own
 build/runtime from their upstream sources, and their own licenses govern their
 use and any redistribution.
 
-1. Static text-embedding model (crate: ese)
-   Source: sentence-transformers/static-retrieval-mrl-en-v1
-           https://huggingface.co/sentence-transformers/static-retrieval-mrl-en-v1
-   License: Apache-2.0
-   Use here: ese/build.rs downloads the model weights and tokenizer at build
-   time and bakes a quantized/truncated copy of the weights into the compiled
-   crate. Redistribution of a build artifact therefore redistributes derived
-   weights under the upstream Apache-2.0 license.
+1. Static text-embedding model (crate: encoders)
+   Source: flowercomputers/bekko-static-v1-slim-100k
+           https://huggingface.co/flowercomputers/bekko-static-v1-slim-100k
+           (derived from hotchpotch/bekko-static-embedding-v1)
+   License: MIT
+   Use here: the encoders crate (https://github.com/flowercomputers/encoders,
+   Apache-2.0) downloads the model weights and tokenizer at build time and
+   bakes a quantized, truncated copy of the weights into the compiled
+   binary. Redistribution of a build artifact therefore redistributes
+   derived weights under the upstream MIT license. The license text is also
+   available at runtime as `encoders::model::LICENSE`.
 
 2. Document-layout detection model (crate: library-ingest)
    Source: Oblix/yolov10m-doclaynet_ONNX_document-layout-analysis

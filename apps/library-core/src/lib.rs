@@ -4,6 +4,7 @@ pub use fxhash::FxHashSet;
 
 pub mod annots;
 pub mod atlas;
+pub mod embed;
 pub mod images;
 pub mod legibility;
 pub mod meta;
@@ -41,11 +42,11 @@ pub use store::{
 pub use termdict::{TermDict, TermDictReader};
 pub use text::{lex_tokenize, tokenize};
 
-/// Text embeddings come from ese's compile-time static model; the dimension
-/// follows its `dim-*` cargo feature. NOTE: with `dim-512` this equals
-/// CLIP_DIM, so the type system no longer catches a text/CLIP embedding
-/// mix-up — keep the two paths visibly separate.
-pub const EMB_DIM: usize = ese::DIMENSIONS;
+/// Text embeddings come from the static model compiled in by
+/// [`embed`]; the width follows its `mrl-*` cargo feature. NOTE: at 512
+/// this equals CLIP_DIM, so the type system no longer catches a text/CLIP
+/// embedding mix-up — keep the two paths visibly separate.
+pub const EMB_DIM: usize = embed::DIMENSIONS;
 pub type Emb = [f32; EMB_DIM];
 
 /// Dot product over eight independent accumulators.

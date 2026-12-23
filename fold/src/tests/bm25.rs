@@ -22,6 +22,8 @@ fn bm25_rank_and_retract() {
 
     st.rtx(|idx| {
         assert_eq!(idx.doc_count(), 3);
+        // every token of every doc: 9 + 4 + 8
+        assert_eq!(idx.total_len(), 21);
 
         // both fox docs match; the shorter doc 2 outranks doc 1
         let hits = idx.search("fox", 10);
@@ -58,6 +60,7 @@ fn bm25_rank_and_retract() {
     st.wtx(|tx| tx.remove(&Keyed::new(2u32, docs[1].1.to_string())));
     st.rtx(|idx| {
         assert_eq!(idx.doc_count(), 2);
+        assert_eq!(idx.total_len(), 17, "a retraction takes its tokens along");
         assert_eq!(ids(&idx.search("fox", 10)), vec![1]);
     });
 

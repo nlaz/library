@@ -16,17 +16,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # The ese model download (build.rs, network-once) lives outside what
-      # rust-cache preserves; key on build.rs since it owns the source URLs.
+      # The encoders model download (ese-build, network-once) lives outside
+      # what rust-cache preserves. Cargo.lock pins the encoders release, which
+      # pins the model revision; restore-keys keeps a lock bump from
+      # re-downloading a model that did not change.
       - uses: actions/cache@v4
         with:
           path: target/ese-cache
-          key: ese-model-${{ hashFiles('ese/build.rs') }}
+          key: ese-model-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ese-model-
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --locked -p fold -p anny -p ese -p library-core --all-targets -- -D warnings
-      - run: cargo test --locked -p fold -p anny -p ese -p library-core
-      - run: cargo test --locked -p ese --features tests
+      - run: cargo clippy --locked -p fold -p anny -p library-core -p library-bog --all-targets -- -D warnings
+      - run: cargo test --locked -p fold -p anny -p library-core -p library-bog
       - run: cargo check --locked -p starter -p timeseries -p chat -p search
 
   # App crates need macOS: Vision/PDFKit (objc2) in library-ingest, tauri in
@@ -39,7 +41,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: target/ese-cache
-          key: ese-model-${{ hashFiles('ese/build.rs') }}
+          key: ese-model-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ese-model-
       - uses: Swatinem/rust-cache@v2
       # tauri-build resolves frontendDist (../web/dist) at compile time; the
       # built frontend isn't needed for tests, just the directory.

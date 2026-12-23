@@ -1,6 +1,7 @@
-//! Pluggable encoders for the encoder-level eval. Compile-time ese variants
-//! (quantization, dimension) are NOT runtime plugins — rebuild with edited
-//! workspace features and compare labeled JSON outputs (see README).
+//! Pluggable encoders for the encoder-level eval. Compile-time model
+//! variants (model, quantization, dimension: the `encoders` features in the
+//! workspace manifest) are NOT runtime plugins — rebuild with edited
+//! features and compare labeled JSON outputs (see README).
 
 use anyhow::{Context, Result, bail};
 use model2vec_rs::model::StaticModel;
@@ -11,14 +12,17 @@ pub trait Encoder {
 }
 
 /// The production encoder: the baked-in static model behind the app.
-pub struct Ese;
+pub struct App;
 
-impl Encoder for Ese {
+impl Encoder for App {
     fn name(&self) -> String {
-        format!("ese(dim={})", ese::DIMENSIONS)
+        format!("app({})", library_core::embed::model_stamp())
     }
     fn encode(&self, texts: &[String]) -> Vec<Vec<f32>> {
-        ese::encode(texts).into_iter().map(|e| e.to_vec()).collect()
+        library_core::embed::embed_batch(texts)
+            .into_iter()
+            .map(|e| e.to_vec())
+            .collect()
     }
 }
 
@@ -38,10 +42,11 @@ impl Encoder for Potion {
     }
 }
 
-/// `"ese"` or `"potion:<hf-hub-id>"`.
+/// `"app"` (the app's own model; `"ese"` still accepted, its old name) or
+/// `"potion:<hf-hub-id>"`.
 pub fn make(spec: &str) -> Result<Box<dyn Encoder>> {
     match spec.split_once(':') {
-        None if spec == "ese" => Ok(Box::new(Ese)),
+        None if spec == "app" || spec == "ese" => Ok(Box::new(App)),
         Some(("potion", id)) => {
             let model = StaticModel::from_pretrained(id, None, None, None)
                 .with_context(|| format!("load model2vec model {id}"))?;
@@ -50,6 +55,6 @@ pub fn make(spec: &str) -> Result<Box<dyn Encoder>> {
                 id: id.to_string(),
             }))
         }
-        _ => bail!("unknown encoder {spec:?} (want ese | potion:<hf-id>)"),
+        _ => bail!("unknown encoder {spec:?} (want app | potion:<hf-id>)"),
     }
 }

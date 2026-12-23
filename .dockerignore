@@ -1,0 +1,30 @@
+# What `flop bog deploy` uploads to build the shared-shelf bog: an allow-list,
+# because the repository root also holds things that must never leave this
+# machine — data/ (a live personal library), source PDF corpora, local
+# settings. Everything is left out unless named below.
+*
+!Dockerfile
+!.dockerignore
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!clippy.toml
+!fold
+!anny
+!apps/library-core
+!apps/library-bog
+!apps/library-ingest
+!apps/library-server
+!apps/library-app
+!examples
+!tools
+
+# and, inside those, nothing built, fetched or private
+**/target
+**/node_modules
+**/.build
+**/*.pdf
+**/*.db
+**/.env*
+apps/library-app/gen
+tools/clean-pages/clean-pages

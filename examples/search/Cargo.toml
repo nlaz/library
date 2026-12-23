@@ -7,5 +7,5 @@ publish = false
 
 [dependencies]
 anny = { path = "../../anny" }
-ese = { path = "../../ese", features = ["dim-512", "quant-8"] }
+encoders = { workspace = true }
 fold = { path = "../../fold" }

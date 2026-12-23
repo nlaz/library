@@ -1,0 +1,53 @@
+[package]
+name = "library-bog"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+description = "A shared shelf for The Library: a bog that stores passages and vectors embedded on the reader's own machine, and searches them"
+
+[[bin]]
+name = "library-bog"
+path = "src/main.rs"
+
+[[bin]]
+name = "library-share"
+path = "src/bin/library-share.rs"
+required-features = ["share"]
+
+[[test]]
+name = "sync"
+required-features = ["share"]
+
+[features]
+default = ["share"]
+# The reader's side: library-share and its HTTP client. The bog's image is
+# built without it (`--no-default-features`), so the server carries no TLS
+# stack it never uses.
+share = ["dep:ureq", "dep:clap"]
+
+[dependencies]
+library-core = { path = "../library-core" }
+# Flower Computer's incremental store, the runtime a bog deployed with flop
+# is built on. A research preview with no migrations yet: pinned to a
+# commit, and `cargo update -p bogkit` is a schema review, not a chore.
+# Pinned one commit behind 3cd6c16 (2026-12-15): its clippy autofix turned
+# a `words.iter()` loop over `&Box<[u64; 1024]>` into `for w in words`,
+# which does not compile.
+bogkit = { git = "https://github.com/flowercomputers/bogkit", rev = "901049e4177e120102848f41dd5d8cfc81676907" }
+fjall = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+axum = "0.8"
+clap = { version = "4", features = ["derive", "env"], optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net"] }
+ureq = { version = "3", features = ["json"], optional = true }
+xxhash-rust = { version = "0.8.18", features = ["xxh3"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+[lints]
+workspace = true

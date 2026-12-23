@@ -143,8 +143,12 @@ mod tests {
     }
 
     // The whole point: footprint counts what resident_size drops. It may sit
-    // below rss transiently, but not by the order of magnitude that would
-    // mean we read the wrong field.
+    // below rss, but not by the order of magnitude that would mean we read
+    // the wrong field. Not a tighter ratio: rss also counts clean,
+    // file-backed pages (code, read-only data) that footprint leaves out by
+    // design, and a test process is small enough for those to dominate: on
+    // CI's macOS runner, after the text model moved to encoders, one measured
+    // 6.1 MiB rss against a 1.5 MiB footprint.
     #[test]
     #[cfg(target_os = "macos")]
     fn footprint_is_the_same_order_as_rss() {
@@ -153,7 +157,10 @@ mod tests {
             h.rss_bytes.expect("rss probe"),
             h.footprint_bytes.expect("footprint probe"),
         );
-        assert!(f >= rss / 4, "footprint {f} is implausibly below rss {rss}");
+        assert!(
+            f >= rss / 10,
+            "footprint {f} is implausibly below rss {rss}"
+        );
     }
 
     #[test]

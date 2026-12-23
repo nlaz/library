@@ -125,6 +125,9 @@ pub(crate) const RERANK_POOL: usize = 30;
 /// on the library gold set vs 0.768/0.68 unreranked, with every setting in
 /// 0.3–0.9 an improvement.
 pub(crate) const RERANK_WEIGHT: f32 = 0.7;
+/// SIF's smoothing constant: a query word's rerank weight is a/(a + p),
+/// p being the word's share of every token in the library.
+const SIF_A: f32 = 1e-3;
 /// Query-token cap for the re-rank — keeps agent-length queries bounded.
 const RERANK_MAX_QUERY_TOKENS: usize = 32;
 
@@ -143,17 +146,26 @@ fn normalize(v: &mut Emb) -> f32 {
     n
 }
 
-/// The query's wordpiece tokens as (unit direction, weight). The baked
-/// table pre-scales each row by its SIF rarity weight, so the row's norm
-/// *is* the token's importance and its direction carries the meaning.
-fn query_token_dirs(query: &str) -> Vec<(Emb, f32)> {
+/// The query's words as (unit direction, weight).
+///
+/// The direction is the word's vector from
+/// [`crate::embed::for_each_word_vector`]. The weight is two signals
+/// multiplied: the vector's norm, which is what the model learned about the
+/// word's importance, and `rarity(word)`, SIF over this library's own term
+/// counts. Neither alone carries the reranker. The previous bundled model
+/// had English SIF weights baked into its rows; encoders bakes none, and on
+/// GooAQ (pipeline, 5k docs) hybrid NDCG@10 came to 0.823 on the norm
+/// alone, 0.851 on rarity alone and 0.858 on the product. Rarity from the
+/// library also works for every language the model reads, which baked
+/// English word frequencies never did.
+fn query_token_dirs(query: &str, rarity: &dyn Fn(&str) -> f32) -> Vec<(Emb, f32)> {
     let mut out: Vec<(Emb, f32)> = Vec::new();
-    ese::for_each_token_vector(query, |v| {
+    crate::embed::for_each_word_vector(query, |word, v| {
         if out.len() >= RERANK_MAX_QUERY_TOKENS {
             return;
         }
         let mut dir = *v;
-        let w = normalize(&mut dir);
+        let w = normalize(&mut dir) * rarity(word);
         if w > 0.0 {
             out.push((dir, w));
         }
@@ -181,12 +193,13 @@ pub(crate) fn maxsim_rerank(
     mut fused: Vec<(f32, ChunkKey)>,
     query: &str,
     resolve: &impl Fn(&ChunkKey) -> Option<ChunkRec>,
+    rarity: &dyn Fn(&str) -> f32,
 ) -> Vec<(f32, ChunkKey)> {
     let pool = fused.len().min(RERANK_POOL);
     if pool <= 1 {
         return fused;
     }
-    let qtok = query_token_dirs(query);
+    let qtok = query_token_dirs(query, rarity);
     let wsum: f32 = qtok.iter().map(|(_, w)| w).sum();
     if qtok.is_empty() || wsum <= 0.0 {
         return fused;
@@ -225,7 +238,7 @@ pub(crate) fn maxsim_rerank(
                     // materialized.
                     let mut m = vec![f32::NEG_INFINITY; qtok.len()];
                     let mut usable = false;
-                    ese::for_each_token_vector(&w.t, |v| {
+                    crate::embed::for_each_word_vector(&w.t, |_, v| {
                         let mut dir = *v;
                         if normalize(&mut dir) > 0.0 {
                             usable = true;
@@ -562,7 +575,21 @@ pub fn search<R: Readable>(
     // late-interaction re-rank of the top pool: word-level matching the
     // pooled embeddings can't see. Cheap enough for every keystroke.
     let t = Instant::now();
-    let fused = maxsim_rerank(fused, query, &resolve);
+    // SIF over the library's own term counts: a/(a + p), p the word's share
+    // of every token. A word the library has never seen counts as rare.
+    let total = lex.total_len().max(1) as f32;
+    let rarity = |word: &str| -> f32 {
+        let toks = tokenize(word);
+        if toks.is_empty() {
+            return 1.0;
+        }
+        let s: f32 = toks
+            .iter()
+            .map(|t| SIF_A / (SIF_A + terms.freq(t) as f32 / total))
+            .sum();
+        s / toks.len() as f32
+    };
+    let fused = maxsim_rerank(fused, query, &resolve, &rarity);
     st.trace.mark("maxsim", 1, t);
     // diversity: demote near-duplicates (same book/edition) among the top
     // hits. Full queries only — the per-keystroke path can't afford the
@@ -732,7 +759,7 @@ mod fuzzy_mmr_tests {
             )),
             _ => None,
         };
-        let out: Vec<String> = maxsim_rerank(fused, "mignonette sauce", &resolve)
+        let out: Vec<String> = maxsim_rerank(fused, "mignonette sauce", &resolve, &|_| 1.0)
             .into_iter()
             .map(|(_, k)| k.doc)
             .collect();
@@ -740,22 +767,42 @@ mod fuzzy_mmr_tests {
     }
 
     #[test]
+    fn query_words_weigh_their_norm_times_their_rarity() {
+        let even = query_token_dirs("the mignonette", &|_| 1.0);
+        assert_eq!(even.len(), 2);
+        // the model alone already weighs a stop word below a content word
+        assert!(even[0].1 < even[1].1);
+        // and the library's counts can overrule it either way
+        let common_sauce = query_token_dirs("the mignonette", &|w| {
+            if w == "mignonette" { 0.001 } else { 1.0 }
+        });
+        assert!(common_sauce[0].1 > common_sauce[1].1);
+        // directions are unit length whatever the weight
+        for (d, _) in &common_sauce {
+            let n: f32 = d.iter().map(|x| x * x).sum::<f32>().sqrt();
+            assert!((n - 1.0).abs() < 1e-3);
+        }
+        // a weight of zero drops the word
+        assert!(query_token_dirs("the", &|_| 0.0).is_empty());
+    }
+
+    #[test]
     fn maxsim_degenerate_inputs_keep_fused_order() {
         // no query tokens → untouched
         let fused = vec![(0.9f32, key("a")), (0.8, key("b"))];
         let resolve = |_: &ChunkKey| -> Option<ChunkRec> { None };
-        let out = maxsim_rerank(fused.clone(), "", &resolve);
+        let out = maxsim_rerank(fused.clone(), "", &resolve, &|_| 1.0);
         assert_eq!(out, fused);
         // unresolvable chunks / empty word lists → identical maxsim for all,
         // so fused order must survive the re-sort (index tiebreak)
-        let out = maxsim_rerank(fused.clone(), "mignonette sauce", &resolve);
+        let out = maxsim_rerank(fused.clone(), "mignonette sauce", &resolve, &|_| 1.0);
         assert_eq!(
             out.iter().map(|(_, k)| &k.doc).collect::<Vec<_>>(),
             vec!["a", "b"]
         );
         // single hit: nothing to rerank
         let one = vec![(0.9f32, key("a"))];
-        assert_eq!(maxsim_rerank(one.clone(), "query", &resolve), one);
+        assert_eq!(maxsim_rerank(one.clone(), "query", &resolve, &|_| 1.0), one);
     }
 
     #[test]
@@ -766,7 +813,7 @@ mod fuzzy_mmr_tests {
             .map(|i| (1.0 - i as f32 * 0.02, key(&format!("d{i:02}"))))
             .collect();
         let resolve = |k: &ChunkKey| Some(rec_with_words(&k.doc, &["filler", "words"]));
-        let out = maxsim_rerank(fused, "some query text", &resolve);
+        let out = maxsim_rerank(fused, "some query text", &resolve, &|_| 1.0);
         assert_eq!(out.len(), 25);
         for w in out.windows(2) {
             assert!(

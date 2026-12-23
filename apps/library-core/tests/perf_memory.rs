@@ -160,11 +160,11 @@ fn memory_breakdown_covers_indexes_caches_and_stores() {
         None
     );
 
-    // ese is priced, clip is opaque
+    // the text model is priced, clip is opaque
     assert!(
         m.models
             .iter()
-            .any(|x| x.bytes == Some(ese::MODEL_BYTES as u64))
+            .any(|x| x.bytes == Some(library_core::embed::MODEL_BYTES as u64))
     );
     assert!(m.models.iter().any(|x| x.bytes.is_none()));
 

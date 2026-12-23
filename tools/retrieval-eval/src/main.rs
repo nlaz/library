@@ -5,7 +5,7 @@
 //! with asserted floors (exit 1 on regression).
 //!
 //! ```text
-//! retrieval-eval encoder  [--encoder ese|potion:<hf-id>]
+//! retrieval-eval encoder  [--encoder app|potion:<hf-id>]
 //!                         [--doc-encoder SPEC] [--query-encoder SPEC]
 //!                         [--docs N] [--queries M] [--seed S1,S2,...]
 //!                         [--label STR] [--out FILE]
@@ -55,7 +55,7 @@ struct Args {
 
 fn parse_args(rest: &[String], default_docs: usize, default_queries: usize) -> Result<Args> {
     let mut args = Args {
-        encoder: "ese".to_string(),
+        encoder: "app".to_string(),
         doc_encoder: None,
         query_encoder: None,
         docs: default_docs,
@@ -160,7 +160,7 @@ fn pipeline_cmd(rest: &[String]) -> Result<()> {
     if args.seeds.len() > 1 {
         report::print_seed_spread("ndcg@10", &args.seeds, &per_seed);
     }
-    finish(&args, "pipeline", "gooaq", "ese", &results)
+    finish(&args, "pipeline", "gooaq", "app", &results)
 }
 
 fn finish(
@@ -223,7 +223,7 @@ fn library_cmd(rest: &[String]) -> Result<()> {
         pairs.questions.len(),
         pairs.answers.len()
     );
-    let enc_result = encoder_eval::run(&encoders::Ese, &encoders::Ese, &pairs, KS);
+    let enc_result = encoder_eval::run(&encoders::App, &encoders::App, &pairs, KS);
     let mut results = vec![("encoder".to_string(), enc_result)];
     results.extend(pipeline_eval::run(&pairs, KS));
     report::print_table(&results);
@@ -262,7 +262,7 @@ fn library_cmd(rest: &[String]) -> Result<()> {
             seeds: args.seeds.clone(),
             n_docs: pairs.answers.len(),
             n_queries: pairs.questions.len(),
-            encoder: "ese".to_string(),
+            encoder: "app".to_string(),
             label: args.label.clone(),
         };
         report::write_json(out, &meta, &results)?;
@@ -301,14 +301,14 @@ fn embed_cmd(rest: &[String]) -> Result<()> {
         .clone()
         .unwrap_or_else(|| "target/library-gold.json".to_string());
     let (pairs, ids, _) = gold::load_gold_ids(std::path::Path::new(&path))?;
-    let docs = ese::encode(&pairs.answers);
-    let queries = ese::encode(&pairs.questions);
+    let docs = library_core::embed::embed_batch(&pairs.answers);
+    let queries = library_core::embed::embed_batch(&pairs.questions);
     let out = args
         .out
         .clone()
-        .unwrap_or_else(|| "target/library-gold-ese.json".to_string());
+        .unwrap_or_else(|| "target/library-gold-app.json".to_string());
     let doc = serde_json::json!({
-        "dim": ese::DIMENSIONS,
+        "dim": library_core::embed::DIMENSIONS,
         "gold": path,
         "ids": ids,
         "docs": docs.iter().map(|v| v.to_vec()).collect::<Vec<_>>(),
@@ -319,7 +319,7 @@ fn embed_cmd(rest: &[String]) -> Result<()> {
         "wrote {out} ({} docs, {} queries, dim {})",
         docs.len(),
         queries.len(),
-        ese::DIMENSIONS
+        library_core::embed::DIMENSIONS
     );
     Ok(())
 }
@@ -388,7 +388,7 @@ fn fusion_cmd(rest: &[String]) -> Result<()> {
                 seeds: args.seeds.clone(),
                 n_docs: seed_pairs.first().map(|p| p.answers.len()).unwrap_or(0),
                 n_queries,
-                encoder: "ese".to_string(),
+                encoder: "app".to_string(),
                 label: args.label.clone(),
             };
             report::write_json(
@@ -414,7 +414,7 @@ fn smoke_cmd() -> Result<()> {
     ] {
         let pairs = data::load_fixture(kind)?;
         println!("\n### {label} ({} queries)", pairs.questions.len());
-        let enc_result = encoder_eval::run(&encoders::Ese, &encoders::Ese, &pairs, KS);
+        let enc_result = encoder_eval::run(&encoders::App, &encoders::App, &pairs, KS);
         let mut results = vec![(format!("{label}/encoder"), enc_result)];
         results.extend(
             pipeline_eval::run(&pairs, KS)
@@ -474,7 +474,7 @@ fn main() -> Result<()> {
         Some("smoke") => smoke_cmd(),
         _ => {
             eprintln!(
-                "usage: retrieval-eval encoder [--encoder ese|potion:<hf-id>] \
+                "usage: retrieval-eval encoder [--encoder app|potion:<hf-id>] \
                  [--doc-encoder SPEC] [--query-encoder SPEC] [--docs N] \
                  [--queries M] [--seed S1,S2,...] [--label STR] [--out FILE]\n\
                  \x20      retrieval-eval pipeline [--docs N] [--queries M] [--seed S1,S2,...] \

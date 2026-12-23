@@ -318,7 +318,7 @@ impl HostMem {
 /// Where the process's RAM goes, as well as Rust-side accounting can tell.
 ///
 /// The line items are estimates and deliberately don't reconcile with the
-/// host's total: the CLIP ONNX arena is invisible to us, ese's weights are
+/// host's total: the CLIP ONNX arena is invisible to us, the text model's weights are
 /// file-backed `.rodata` (resident only as touched pages), fjall memory-maps
 /// table files, and allocator retention plus per-thread search scratch are
 /// unaccounted. The signed `unaccounted_bytes` remainder carries that gap
@@ -555,8 +555,8 @@ pub fn memory(lib: &Library, images: &Images, data: &Path, host: HostMem) -> Mem
     ];
     let models = vec![
         ModelMem {
-            name: "ese (text)".into(),
-            bytes: Some(ese::MODEL_BYTES as u64),
+            name: "encoders (text)".into(),
+            bytes: Some(crate::embed::MODEL_BYTES as u64),
             residency: "rodata (file-backed)".into(),
         },
         ModelMem {

@@ -243,3 +243,54 @@ fn hnsw_search_filtered() {
         assert!(!ix.contains(&"nope".to_string()));
     });
 }
+
+#[test]
+fn hnsw_follows_a_keyed_upsert_to_its_new_vector() {
+    // A KeyedStream upsert retracts the old record and inserts the new one
+    // in one transaction: a net delta of zero. The key must move to the new
+    // vector, not stay where the old one put it.
+    let mut st = KeyedStream::new(
+        fresh_db("hnsw_keyed_upsert.db"),
+        Map::new(
+            |r: &Keyed<u32, [f32; 4]>| Keyed::new(r.key, r.val),
+            Sink::new("vecs", L2, 42),
+        ),
+    );
+    st.wtx(|tx| {
+        tx.upsert(&1u32, &[0.0, 0.0, 0.0, 0.0]);
+        tx.upsert(&2, &[5.0, 5.0, 5.0, 5.0]);
+    });
+    st.wtx(|tx| {
+        tx.upsert(&1, &[9.0, 9.0, 9.0, 9.0]);
+    });
+    st.rtx(|idx| {
+        assert_eq!(idx.len(), 2);
+        let hits = idx.search(&[9.0, 9.0, 9.0, 9.0]);
+        assert_eq!(ids(&hits)[0], 1);
+        assert!(hits[0].score < 1e-6, "key 1 sits on its new vector");
+        assert_eq!(ids(&idx.search(&[0.0, 0.0, 0.0, 0.0]))[0], 2);
+    });
+
+    // the persisted vectors moved too: a reopen rebuilds the same answer
+    drop(st);
+    let st = KeyedStream::new(
+        std::env::temp_dir().join("hnsw_keyed_upsert.db"),
+        Map::new(
+            |r: &Keyed<u32, [f32; 4]>| Keyed::new(r.key, r.val),
+            Sink::new("vecs", L2, 42),
+        ),
+    );
+    st.rtx(|idx| {
+        let hits = idx.search(&[9.0, 9.0, 9.0, 9.0]);
+        assert_eq!(ids(&hits)[0], 1);
+        assert!(hits[0].score < 1e-6);
+    });
+
+    // an insert retracted in the same transaction leaves nothing behind
+    let mut st = st;
+    st.wtx(|tx| {
+        tx.upsert(&3, &[1.0, 1.0, 1.0, 1.0]);
+        tx.remove(&3);
+    });
+    st.rtx(|idx| assert_eq!(idx.len(), 2));
+}

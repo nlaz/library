@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared shelf · The Library</title>
+<style>
+  :root { color-scheme: light dark; --ink: #1d1b18; --muted: #6b665e; --line: #e4e0d8; --bg: #faf8f4; --mark: #f3e3b5; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #ece8e1; --muted: #a29c92; --line: #34312c; --bg: #191816; --mark: #5a4a1d; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 ui-serif, Georgia, serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+  h1 { font-size: 1.5rem; font-weight: 600; margin: 0 0 .25rem; }
+  .sub { color: var(--muted); margin: 0 0 1.75rem; font-size: .95rem; }
+  form { display: flex; gap: .5rem; }
+  input { flex: 1; font: inherit; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; }
+  button { font: inherit; padding: .6rem 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--ink); color: var(--bg); cursor: pointer; }
+  ol { list-style: none; padding: 0; margin: 1.75rem 0 0; }
+  li { padding: 1rem 0; border-top: 1px solid var(--line); }
+  .where { font: 600 .8rem/1.4 ui-sans-serif, system-ui, sans-serif; color: var(--muted); letter-spacing: .02em; }
+  .text { margin: .35rem 0 0; }
+  mark { background: var(--mark); color: inherit; padding: 0 .1em; border-radius: .15em; }
+  .note { color: var(--muted); font-size: .95rem; margin-top: 1.5rem; }
+  details { margin-top: 2.5rem; color: var(--muted); font-size: .95rem; }
+  details li { padding: .4rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shared shelf</h1>
+  <p class="sub">Passages shared from a personal library. Search by words or by meaning.</p>
+  <form id="f" role="search">
+    <input id="q" name="q" type="search" placeholder="What are you looking for?" autocomplete="off" aria-label="Search the shared shelf" autofocus>
+    <button type="submit">Search</button>
+  </form>
+  <ol id="hits" aria-live="polite"></ol>
+  <p class="note" id="status"></p>
+  <details id="docs-box">
+    <summary>What is on this shelf</summary>
+    <ul id="docs"></ul>
+  </details>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// mark the query's words in a snippet; meaning matches simply show unmarked
+function marked(text, q) {
+  const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+  let html = esc(text);
+  for (const w of words) {
+    html = html.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "giu"), "<mark>$1</mark>");
+  }
+  return html;
+}
+
+async function search(q) {
+  $("status").textContent = "";
+  $("hits").innerHTML = "";
+  if (!q.trim()) return;
+  const r = await fetch(`search?q=${encodeURIComponent(q)}&k=20`);
+  if (!r.ok) { $("status").textContent = `The shelf answered ${r.status}.`; return; }
+  const { hits } = await r.json();
+  if (!hits.length) { $("status").textContent = "Nothing on the shelf matches that."; return; }
+  $("hits").innerHTML = hits.map((h) =>
+    `<li><div class="where">${esc(h.title)} · page ${h.page + 1}</div><p class="text">${marked(h.text, q)}</p></li>`
+  ).join("");
+}
+
+async function shelf() {
+  const r = await fetch("docs");
+  if (!r.ok) return;
+  const { docs } = await r.json();
+  $("docs").innerHTML = docs.length
+    ? docs.map((d) => `<li>${esc(d.title)} <span class="where">${d.passages} passages</span></li>`).join("")
+    : "<li>Nothing shared yet.</li>";
+}
+
+$("f").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = $("q").value;
+  history.replaceState(null, "", q ? `?q=${encodeURIComponent(q)}` : location.pathname);
+  search(q);
+});
+const initial = new URLSearchParams(location.search).get("q");
+if (initial) { $("q").value = initial; search(initial); }
+shelf();
+</script>
+</body>
+</html>

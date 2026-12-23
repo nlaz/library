@@ -136,7 +136,7 @@ pub fn write_json(path: &str, meta: &RunMeta, results: &[(String, EvalResult)]) 
             "n_docs": meta.n_docs,
             "n_queries": meta.n_queries,
             "encoder": meta.encoder,
-            "emb_dim": ese::DIMENSIONS,
+            "emb_dim": library_core::embed::DIMENSIONS,
             "label": meta.label,
         },
         "results": results,

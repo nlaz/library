@@ -181,7 +181,7 @@ pub fn answer(
     }
 }
 
-/// What the text track (ese embed + hybrid search) produced, with its slice
+/// What the text track (text embed + hybrid search) produced, with its slice
 /// of the span tree.
 struct TextTrack {
     trace: perf::Trace,
@@ -206,7 +206,7 @@ fn text_track(
     // fuzzy term correction, and MMR diversity. Instant (per-keystroke) and
     // doc-scoped browser-find stay lexical-only and exact.
     let full = q.mode == "full" && q.doc.is_empty();
-    let qemb: Option<Emb> = full.then(|| ese::encode_single(&q.q));
+    let qemb: Option<Emb> = full.then(|| crate::embed::embed(&q.q));
     trace.mark("ese_embed", 1, t);
     let qtoks = tokenize(&q.q);
     let k = if q.doc.is_empty() {

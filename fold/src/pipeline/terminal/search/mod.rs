@@ -321,6 +321,12 @@ impl<'tx, R: Readable, K: DeserializeOwned, T: Fn(&str, &mut Vec<u8>)> Bm25Reade
         self.stats().0
     }
 
+    /// The number of tokens across every live document: the sum of their
+    /// lengths, as BM25's average-length normalization sees them.
+    pub fn total_len(&self) -> i64 {
+        self.stats().1
+    }
+
     /// Snapshot of the doc-length cache; see [`Bm25CacheStats`].
     ///
     /// Read-only by contract: a cold cache is reported cold, never warmed

@@ -71,7 +71,7 @@ fn chunk(i: usize, text: &str, emb: Emb) -> ChunkRec {
 /// One single-chunk doc per corpus answer, embedded the way real ingest
 /// does it (one batched `ese::encode` call).
 pub fn build_library(dir: &std::path::Path, answers: &[String]) -> Library {
-    let embs = ese::encode(answers);
+    let embs = library_core::embed::embed_batch(answers);
     let mut lib = open(dir);
     for batch in embs
         .into_iter()
@@ -107,7 +107,7 @@ pub fn dump_hybrid_topk(pairs: &Pairs, ids: &[String], k: usize, out: &str) -> a
         .iter()
         .enumerate()
         .map(|(qi, q)| {
-            let qemb = ese::encode_single(q);
+            let qemb = library_core::embed::embed(q);
             let hits: Vec<serde_json::Value> = lib
                 .rtx(|r| {
                     search(
@@ -184,7 +184,7 @@ pub fn trace(pairs: &Pairs, ids: &[String], which: &str) {
     if which == "ranks" {
         println!(" qi |  lex |  sem |  hyb | gold page / query");
         for (qi, q) in pairs.questions.iter().enumerate() {
-            let qemb = ese::encode_single(q);
+            let qemb = library_core::embed::embed(q);
             let lex = rank_of(&run_cfg(q, &qemb, false, true), qi);
             let sem = rank_of(&run_cfg(q, &qemb, true, false), qi);
             let hyb = rank_of(&run_cfg(q, &qemb, true, true), qi);
@@ -198,7 +198,7 @@ pub fn trace(pairs: &Pairs, ids: &[String], which: &str) {
         }
     } else if let Ok(qi) = which.parse::<usize>() {
         let q = &pairs.questions[qi];
-        let qemb = ese::encode_single(q);
+        let qemb = library_core::embed::embed(q);
         println!("query [{qi}]: {q}\ngold: {}", ids[qi]);
         for (name, sem, lex) in [
             ("lex-only", false, true),
@@ -235,7 +235,11 @@ pub fn run(pairs: &Pairs, ks: &[usize]) -> Vec<(String, EvalResult)> {
     eprintln!("building library ({} docs) ...", pairs.answers.len());
     let lib = build_library(&dir, &pairs.answers);
 
-    let qembs: Vec<Emb> = pairs.questions.iter().map(ese::encode_single).collect();
+    let qembs: Vec<Emb> = pairs
+        .questions
+        .iter()
+        .map(|q| library_core::embed::embed(q))
+        .collect();
     let k = ks.iter().copied().max().unwrap_or(20);
 
     let mut out = Vec::new();

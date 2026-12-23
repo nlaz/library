@@ -6,7 +6,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-ese = { workspace = true }
 library-core = { path = "../../apps/library-core" }
 anyhow = { workspace = true }
 serde = { workspace = true }

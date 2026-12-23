@@ -2,7 +2,7 @@
 //! temp-dir stores: the perf span tree, phase reporting, and the image track
 //! (which runs on its own thread inside `answer`). No real embedding model is
 //! ever loaded — instant/text-only and images-only queries are exactly the
-//! modes that never touch ese, and CLIP is a caller-supplied closure fed
+//! modes that never touch the text model, and CLIP is a caller-supplied closure fed
 //! synthetic embeddings.
 
 use library_core::meta::Ctx;

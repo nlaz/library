@@ -3,7 +3,6 @@ resolver = "3"
 members = [
     "fold",
     "anny",
-    "ese",
     "examples/*",
     "tools/librarian-eval",
     "tools/retrieval-eval",
@@ -11,6 +10,7 @@ members = [
     "apps/library-ingest",
     "apps/library-server",
     "apps/library-app",
+    "apps/library-bog",
 ]
 
 [workspace.package]
@@ -35,7 +35,20 @@ type_complexity = "allow"
 [workspace.dependencies]
 fold = { path = "fold" }
 anny = { path = "anny" }
-ese = { path = "ese", features = ["dim-512", "quant-8", "rayon"] }
+# Text embeddings: Flower Computer's compiled static models. Model, width
+# and precision are pinned on purpose: stored vectors depend on all three,
+# and encoders moves its default model between major versions. Change them
+# only together with library-core::embed, which re-embeds stores on launch.
+encoders = { version = "3.2", default-features = false, features = [
+    "std",
+    "bekko-static-v1-slim-100k",
+    "mrl-512",
+    "int8",
+    "rayon",
+] }
+# encoders' engine, used directly for the un-normalized per-word vectors
+# the reranker needs; keep it on the version encoders itself depends on
+ese = { version = "0.5", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 fxhash = "0"
@@ -66,6 +79,8 @@ opt-level = 2
 [profile.dev.package.anny]
 opt-level = 2
 [profile.dev.package.ese]
+opt-level = 2
+[profile.dev.package.encoders]
 opt-level = 2
 [profile.dev.package.fjall]
 opt-level = 2

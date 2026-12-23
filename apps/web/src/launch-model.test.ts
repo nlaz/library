@@ -48,6 +48,23 @@ describe("launchView", () => {
     expect(v.rows.every((r) => r.note === "")).toBe(true);
   });
 
+  it("shows the re-embed step only while it runs, counting passages", () => {
+    const v = launchView(status({ step: "reembed", done: 2048, total: 15360 }));
+    expect(v.rows.map((r) => r.label)).toEqual([
+      "Opening the library",
+      "Updating the library for a new text model",
+      "Fetching the page-layout model",
+      "Fetching the figure-search model",
+      "Fetching the figure-indexing model",
+    ]);
+    expect(v.rows.map((r) => r.state)).toEqual(["done", "active", "pending", "pending", "pending"]);
+    expect(v.rows[1].note).toBe("2,048/15,360 passages");
+    // an ordinary launch never lists it
+    expect(launchView(status({ step: "layout" })).rows.some((r) => r.step === "reembed")).toBe(
+      false,
+    );
+  });
+
   it("appends an unknown step rather than dropping it", () => {
     // an older frontend against a newer engine must still show the wait
     const v = launchView(status({ step: "warming" as StartupStatus["step"], detail: "Warming" }));

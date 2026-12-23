@@ -21,12 +21,28 @@ fn key(doc: &str, page: u32, idx: u32) -> ChunkKey {
 /// unrelated members (≈0.89), so neighborhoods are graded and symmetric —
 /// a compact blob like a real theme, not a chain that label propagation
 /// would split into bands. Only exact copies (same salt) hit sim 1.0.
+///
+/// Unit length, as every stored text vector is: the vector index is
+/// UnitCosine, and at norm 1.06 a shared row or column would score 1.001 —
+/// past DUP_SIM, so every close neighbor would read as a verbatim copy.
 fn cluster_emb(salt: usize) -> Emb {
     let mut e = [0.0f32; EMB_DIM];
     e[0] = 1.0;
     e[10 + (salt % 6)] = 0.25;
     e[20 + (salt / 6) % 6] = 0.25;
-    e
+    let n = e.iter().map(|x| x * x).sum::<f32>().sqrt();
+    e.map(|x| x / n)
+}
+
+/// The salt of work `di`'s `c`th cluster chunk. Interleaved across works,
+/// so every chunk's grid neighbors (same row or column, cos ≈ 0.94) come
+/// from several works. Keyed by work in blocks of eight, one work owned a
+/// column: with its byte-identical copy, a delta chunk had fifteen
+/// same-work neighbors at 0.94 against other works' ties at 0.94, and
+/// which of those tied neighbors made the top twelve was left to the HNSW
+/// graph and float rounding. On x86 the trail found no other work.
+fn salt(di: usize, c: u32) -> usize {
+    di + 4 * c as usize
 }
 
 fn noise_emb(salt: usize) -> Emb {
@@ -86,7 +102,7 @@ fn fixture(name: &str) -> (Library, Ctx) {
                 c + 1,
                 0,
                 "gears mesh with pinions while the escapement holds tempo steady",
-                cluster_emb(di * 8 + c as usize),
+                cluster_emb(salt(di, c)),
             ));
         }
     }
@@ -97,7 +113,7 @@ fn fixture(name: &str) -> (Library, Ctx) {
             c + 1,
             0,
             "gears mesh with pinions while the escapement holds tempo steady",
-            cluster_emb(24 + c as usize),
+            cluster_emb(salt(3, c)),
         ));
     }
     // off-cluster noise so the cluster is a minority of the corpus

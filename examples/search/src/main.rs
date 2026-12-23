@@ -10,7 +10,7 @@
 //! Each `Keyed { key: id, val: text }` delta fans out to three views:
 //!
 //!   - a BM25 full-text index (`terminal::search::Bm25`)
-//!   - an HNSW vector index over ese embeddings (`terminal::search::Hnsw`)
+//!   - an HNSW vector index over encoders embeddings (`terminal::search::Hnsw`)
 //!   - a doc table for id -> text lookup (`terminal::Table`)
 //!
 //! The embedding is computed *inside* the pipeline by a `Map`, so a single
@@ -32,7 +32,7 @@ use anny::metric::Cosine;
 use fold::pipeline::{Keyed, Map, Scored, terminal};
 use fold::stream::KeyedStream;
 
-const DIM: usize = ese::DIMENSIONS;
+const DIM: usize = encoders::DIMENSIONS;
 
 /// Reciprocal-rank-fusion constant: dampens the head so one list can't
 /// dominate. 60 is the value from the original RRF paper.
@@ -57,14 +57,18 @@ macro_rules! demo {
             }
 
             println!("  hnsw (cosine distance, smaller = closer):");
-            for hit in vecs.search(&ese::encode_single(query)).into_iter().take(3) {
+            for hit in vecs
+                .search(&encoders::encode_single(query))
+                .into_iter()
+                .take(3)
+            {
                 println!("    {:>6.3}  [{}] {}", hit.score, hit.val, get(hit.val));
             }
 
             println!("  hybrid:");
             let fused = hybrid(
                 &bm25.search(query, 10),
-                &vecs.search(&ese::encode_single(query)),
+                &vecs.search(&encoders::encode_single(query)),
             );
             for (id, score) in fused {
                 println!("    {score:>6.3}  [{id}] {}", get(id));
@@ -86,11 +90,11 @@ fn main() {
         (
             // keyword: tokenized text, ranked by BM25 relevance
             terminal::search::Bm25::new("bm25"),
-            // semantic: ese embeds the text right here in the pipeline.
-            // ese is a pure function of the text, which is exactly what
+            // semantic: encoders embeds the text right here in the pipeline.
+            // encoders is a pure function of the text, which is exactly what
             // fold requires for retraction to cancel cleanly.
             Map::new(
-                |d: &Keyed<u64, String>| Keyed::new(d.key, ese::encode_single(&d.val)),
+                |d: &Keyed<u64, String>| Keyed::new(d.key, encoders::encode_single(&d.val)),
                 terminal::search::Hnsw::<u64, f32, Cosine, DIM>::new("vecs", Cosine, 42),
             ),
             // id -> text, for showing hits and scanning for the next free id
@@ -109,7 +113,11 @@ fn main() {
     println!("indexed {count} memories\n");
 
     demo!(st, "keyword search (bm25)", "kubernetes deploy");
-    demo!(st, "semantic search (hnsw over ese)", "user was unhappy");
+    demo!(
+        st,
+        "semantic search (hnsw over encoders)",
+        "user was unhappy"
+    );
     demo!(
         st,
         "hybrid (reciprocal rank fusion)",

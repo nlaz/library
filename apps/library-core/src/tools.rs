@@ -25,7 +25,7 @@ use crate::{ChunkKey, Emb, FxHashSet, Hit, Library, MIN_REL, Readers, perf, sear
 pub const TOOL_K: usize = 6;
 /// The top hit's full page text rides along with search results so the
 /// model can usually answer in one hop (snippets alone can't answer
-/// paraphrase queries — ese recall is shallow there). ~1 page.
+/// paraphrase queries — static-embedding recall is shallow there). ~1 page.
 pub const TOP_PAGE_CHARS: usize = 1600;
 /// `read_pages` caps: the whole read must fit the model's context with
 /// room for instructions + history.
@@ -254,7 +254,7 @@ pub fn search_tool<R: fold::stream::Readable>(
     let mut trace = perf::Trace::new(start, perf::TRACK_TEXT);
 
     let t = Instant::now();
-    let qemb: Emb = ese::encode_single(query);
+    let qemb: Emb = crate::embed::embed(query);
     trace.mark("ese_embed", 1, t);
     let k = k.clamp(1, TOOL_K);
     // fetch 2x: copy dedup below may drop hits, and the extras backfill.

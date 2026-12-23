@@ -13,16 +13,21 @@
   h1 { font-size: 1.5rem; font-weight: 600; margin: 0 0 .25rem; }
   .sub { color: var(--muted); margin: 0 0 1.75rem; font-size: .95rem; }
   form { display: flex; gap: .5rem; }
-  input { flex: 1; font: inherit; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; }
+  input { flex: 1; min-width: 0; font: inherit; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; }
+  input:focus { outline: none; border-color: var(--muted); box-shadow: 0 0 0 3px var(--line); }
+  input::-webkit-search-cancel-button { filter: grayscale(1); opacity: .5; }
   button { font: inherit; padding: .6rem 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--ink); color: var(--bg); cursor: pointer; }
-  ol { list-style: none; padding: 0; margin: 1.75rem 0 0; }
-  li { padding: 1rem 0; border-top: 1px solid var(--line); }
+  #hits { list-style: none; padding: 0; margin: 1.75rem 0 0; }
+  #hits li { padding: 1rem 0; border-top: 1px solid var(--line); }
   .where { font: 600 .8rem/1.4 ui-sans-serif, system-ui, sans-serif; color: var(--muted); letter-spacing: .02em; }
   .text { margin: .35rem 0 0; }
   mark { background: var(--mark); color: inherit; padding: 0 .1em; border-radius: .15em; }
   .note { color: var(--muted); font-size: .95rem; margin-top: 1.5rem; }
   details { margin-top: 2.5rem; color: var(--muted); font-size: .95rem; }
-  details li { padding: .4rem 0; }
+  summary { cursor: pointer; }
+  #docs { list-style: none; padding: 0; margin: .75rem 0 0; }
+  #docs li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .55rem 0; border-top: 1px solid var(--line); color: var(--ink); }
+  #docs .where { white-space: nowrap; }
 </style>
 </head>
 <body>
